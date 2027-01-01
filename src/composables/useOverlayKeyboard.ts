@@ -269,8 +269,8 @@ export function createKeyDownHandler(ctx: KeyboardContext, actions: KeyboardActi
     if (ctx.textBoxPos.value) {
       if (e.key === 'Escape') {
         e.preventDefault()
-        logActionEvent('text box cancelled', { reason: 'keyboard' })
-        actions.commitCurrentTextBox(true)
+        logActionEvent('text box committed', { reason: 'keyboard', shortcut: 'escape' })
+        actions.commitCurrentTextBox(false)
       }
       return
     }

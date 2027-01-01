@@ -68,12 +68,6 @@ import {
 } from '../constants/stamp'
 import { createDefaultTextOutline, normalizeTextOutline } from '../constants/textOutline'
 import {
-  EMPTY_TEXT_RMB_CLICK,
-  TEXT_RMB_DOUBLE_MS,
-  noteTextRmbClick,
-  type TextRmbClickState,
-} from '../utils/textRmbDoubleClick'
-import {
   IDLE_RMB_ERASE,
   beginRmbErase,
   canStartRmbErase,
@@ -324,38 +318,22 @@ watch(
   },
 )
 
-/** Double right-click while editing text commits (issue #32). */
-let textRmbClick: TextRmbClickState = { ...EMPTY_TEXT_RMB_CLICK }
-/** Swallow trailing contextmenu after text confirm so the palette does not open. */
-let suppressQuickColorsUntil = 0
-
 let rmbEraseGesture: RmbEraseGesture = IDLE_RMB_ERASE
 let rmbErasePointerId: number | null = null
 
-function resetTextRmbDoubleClick() {
-  textRmbClick = { ...EMPTY_TEXT_RMB_CLICK }
-}
-
 /**
- * While a text box is open: first RMB arms a timer; second nearby RMB commits.
- * Returns true when the event was handled for text editing (do not open quick colors).
+ * While a text box is open: a single right-click commits and closes it immediately.
+ * Returns true when the event was handled for text editing.
  */
 function handleTextBoxContextMenu(e: MouseEvent): boolean {
-  if (performance.now() < suppressQuickColorsUntil) return true
   if (!active.value || penetrationMode.value || !textBoxPos.value) return false
   // macOS maps Control+click to right-click; skip after a Control+drag.
   if (isMacOS() && e.ctrlKey && pointerMovedSinceDown) return true
 
-  const { isDouble, next } = noteTextRmbClick(textRmbClick, e.clientX, e.clientY, performance.now())
-  textRmbClick = next
-  if (!isDouble) return true
-
   hideToolbarPopupForCanvasInteraction()
   showQuickColors.value = false
   commitCurrentTextBox(false)
-  // Double-RMB often delivers an extra contextmenu after the box is gone; block palette briefly.
-  suppressQuickColorsUntil = performance.now() + TEXT_RMB_DOUBLE_MS + 150
-  logActionEvent('text committed', { reason: 'double-right-click' })
+  logActionEvent('text committed', { reason: 'right-click' })
   return true
 }
 
@@ -550,11 +528,14 @@ const {
   getActiveStrokePointCount,
   getStrokeSamplingStats,
   addTextAction,
+  replaceSuspendedTextAction,
+  suspendAction,
+  restoreSuspendedAction,
+  commitSuspendedRemoval,
   addStampAction,
   findActionAt,
   findActionsInRect,
   findActionsInLasso,
-  removeAction,
   removeSelected,
   copySelection,
   pasteClipboard,
@@ -637,7 +618,7 @@ const activeTextBoxStretchX = ref(1)
 const activeTextBoxWidth = ref(0)
 const activeTextBoxInitialText = ref('')
 const activeTextBoxOutline = ref<TextOutlineStyle>(createDefaultTextOutline())
-const editingOriginalAction = shallowRef<DrawAction | null>(null)
+const editingOriginal = shallowRef<{ action: DrawAction; index: number } | null>(null)
 
 function applyToolbarFromConfig(general?: AppConfig['general']) {
   const nextVisibility = resolveToolbarVisibility(general)
@@ -1027,6 +1008,9 @@ let pointerScreenKnown = false
 const customCursorPositionReady = ref(true)
 
 watch(currentTool, (tool, prev) => {
+  if (prev === 'text' && tool !== 'text' && textBoxPos.value) {
+    commitCurrentTextBox(false, { allowAutoRevert: false })
+  }
   if (prev === 'select' && tool !== 'select') {
     setSelectionHover(null)
     // RMB hold-erase temporarily swaps to eraser: gestures already cancelled in
@@ -1502,45 +1486,70 @@ function onDprChange() {
   watchDpr()
 }
 
-function commitCurrentTextBox(cancel = false) {
-  if (textBoxRef.value && textBoxPos.value) {
-    if (cancel && editingOriginalAction.value) {
-      // Cancel edit: restore the original text action
-      const a = editingOriginalAction.value
-      addTextAction(
-        a.text!,
-        a.points[0].x,
-        a.points[0].y,
-        0,
-        a.fontSize!,
-        a.color,
-        normalizeTextOutline(a.textOutline),
-        a.rotation,
-        a.stretchX,
-      )
-    } else if (!cancel) {
-      const text = textBoxRef.value.getText()
-      const actualFs = textBoxRef.value.getFontSize()
-      if (text.trim()) {
-        addTextAction(
-          text,
-          textBoxPos.value.x,
-          textBoxPos.value.y,
-          0,
-          actualFs,
-          activeTextBoxColor.value,
-          activeTextBoxOutline.value,
-          activeTextBoxRotation.value,
-          activeTextBoxStretchX.value,
-        )
+function commitCurrentTextBox(cancel = false, options?: { allowAutoRevert?: boolean }) {
+  if (!textBoxRef.value || !textBoxPos.value) return
+
+  const original = editingOriginal.value
+  const pos = textBoxPos.value
+  if (cancel && original) {
+    // Explicit cancel (e.g. discarding zoomed text): restore original without polluting undo history.
+    restoreSuspendedAction(original.action, original.index)
+  } else if (!cancel) {
+    const text = textBoxRef.value.getText()
+    const actualFs = textBoxRef.value.getFontSize()
+    if (original) {
+      if (!text.trim()) {
+        commitSuspendedRemoval(original.action, original.index)
+      } else {
+        const origOutline = normalizeTextOutline(original.action.textOutline)
+        const nextOutline = normalizeTextOutline(activeTextBoxOutline.value)
+        const unchanged =
+          text === (original.action.text ?? '') &&
+          actualFs === (original.action.fontSize ?? 24) &&
+          activeTextBoxColor.value === original.action.color &&
+          origOutline.enabled === nextOutline.enabled &&
+          origOutline.colorMode === nextOutline.colorMode &&
+          origOutline.color === nextOutline.color &&
+          origOutline.width === nextOutline.width
+        if (unchanged) {
+          restoreSuspendedAction(original.action, original.index)
+        } else {
+          replaceSuspendedTextAction(
+            original.action,
+            original.index,
+            text,
+            pos.x,
+            pos.y,
+            actualFs,
+            activeTextBoxColor.value,
+            activeTextBoxOutline.value,
+            activeTextBoxRotation.value,
+            activeTextBoxStretchX.value,
+          )
+        }
       }
+    } else if (text.trim()) {
+      addTextAction(
+        text,
+        pos.x,
+        pos.y,
+        0,
+        actualFs,
+        activeTextBoxColor.value,
+        activeTextBoxOutline.value,
+        activeTextBoxRotation.value,
+        activeTextBoxStretchX.value,
+      )
     }
-    textBoxPos.value = null
-    activeTextBoxRotation.value = 0
-    activeTextBoxStretchX.value = 1
-    activeTextBoxWidth.value = 0
-    editingOriginalAction.value = null
-    resetTextRmbDoubleClick()
+  }
+  textBoxPos.value = null
+  activeTextBoxRotation.value = 0
+  activeTextBoxStretchX.value = 1
+  activeTextBoxWidth.value = 0
+  editingOriginal.value = null
+
+  if (!cancel && options?.allowAutoRevert !== false && autoRevertToPen.value && currentTool.value === 'text') {
+    currentTool.value = 'pen'
   }
 }
 
@@ -1678,12 +1687,11 @@ function onDoubleClick(e: MouseEvent) {
   if (clickedActionInfo && clickedActionInfo.action.tool === 'text') {
     hideToolbarPopupForCanvasInteraction()
     if (textBoxPos.value) {
-      commitCurrentTextBox()
+      commitCurrentTextBox(false, { allowAutoRevert: false })
     }
 
     const { action, index } = clickedActionInfo
-    editingOriginalAction.value = action
-    removeAction(index)
+    editingOriginal.value = suspendAction(index) ?? { action, index }
 
     activeTextBoxColor.value = action.color
     activeTextBoxFontSize.value = action.fontSize ?? 24
@@ -1703,7 +1711,7 @@ function onDoubleClick(e: MouseEvent) {
     // In text mode, double-click on empty area to create new text
     hideToolbarPopupForCanvasInteraction()
     if (textBoxPos.value) {
-      commitCurrentTextBox()
+      commitCurrentTextBox(false, { allowAutoRevert: false })
     }
     activeTextBoxColor.value = currentColor.value
     activeTextBoxFontSize.value = textFontSize.value
@@ -3016,6 +3024,9 @@ async function handleToolbarAction(action: ToolbarAction) {
       })
       if (effect.type === 'ignore') break
       await resumeDrawingFromToolbar()
+      if (textBoxPos.value) {
+        commitCurrentTextBox(false, { allowAutoRevert: false })
+      }
       switch (effect.type) {
         case 'cycleStampKind':
           cycleStampKind()

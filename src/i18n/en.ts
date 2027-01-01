@@ -338,7 +338,7 @@ export default {
       'Laser strokes stay while you keep writing, even across short pauses between strokes. About 1 second after you stop, they fade out together — no eraser needed.',
     autoRevertToPen: 'Return to pen after shape',
     autoRevertToPenDesc:
-      'After drawing one line, arrow, rectangle, or ellipse, automatically switch back to the pen. Re-entering drawing mode also starts from the pen. Modifier-key temporary tools still restore the previous tool as before.',
+      'After finishing one line, arrow, rectangle, ellipse, or text annotation, automatically switch back to the pen. Re-entering drawing mode also starts from the pen. Modifier-key temporary tools still restore the previous tool as before.',
     reverseArrowDirection: 'Reverse arrow direction',
     reverseArrowDirectionDesc:
       'The arrowhead lands where you press and dragging pulls out the tail, so you can pin the target first. When off, arrows draw the default way: the press point is the tail and the release point is the head.',
@@ -439,7 +439,7 @@ export default {
     dragHint: 'Drag to move objects',
     selectHint: 'V: rectangle / lasso',
     editTextHint: 'Double-click text',
-    confirmTextHint: 'Ctrl+Enter or double right-click',
+    confirmTextHint: 'Ctrl+Enter, right-click, or Esc',
     tips: {
       toggleAnnotation: 'Show or hide the overlay; change the shortcut under Shortcuts.',
       clearAll: 'Clear every annotation; undo restores them.',
@@ -494,7 +494,7 @@ export default {
         'Press V again to switch between rectangle box-select and free-form lasso (the last choice is remembered). Shift adds to the selection; drag corners to scale, the top handle to rotate — also for a multi-selection; drag anywhere inside the group box to move it; Shift snaps ratio or angle, Alt scales from center.',
       selectAll: 'Selects every annotation on the current canvas.',
       editText: 'In T mode, double-click empty space to add text.',
-      confirmText: 'Double right-click works too.',
+      confirmText: 'Click outside, right-click once, or press Esc to confirm (empty text closes cleanly).',
     },
   },
   about: {

@@ -962,9 +962,9 @@ describe('useOverlayKeyboard', () => {
       ctx.textBoxPos.value = { x: 50, y: 50 }
     })
 
-    it('Escape cancels text box', () => {
+    it('Escape commits text box (saves non-empty, closes empty)', () => {
       handler(key('Escape'))
-      expect(actions.calls.commitCurrentTextBox[0]).toEqual([true])
+      expect(actions.calls.commitCurrentTextBox[0]).toEqual([false])
     })
 
     it('other keys are ignored in text box mode', () => {

@@ -156,7 +156,7 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Escape') {
     e.preventDefault()
-    emit('cancel')
+    commitText()
   }
   if (e.key === 'Enter' && (e.ctrlKey || (isMacOS() && e.metaKey))) {
     e.preventDefault()

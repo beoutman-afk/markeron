@@ -328,7 +328,7 @@ export default {
     laserModeDescWriting: '连续书写时笔迹一直保留，笔画之间短暂停顿也不会消失；停笔约 1 秒后全部一起淡出，无需橡皮擦。',
     autoRevertToPen: '画完图形后回到画笔',
     autoRevertToPenDesc:
-      '用直线、箭头、矩形或椭圆画完一次后，自动切回画笔；再次进入绘图模式时也从画笔开始。用修饰键临时切换工具时，仍会恢复到切换前的工具。',
+      '用直线、箭头、矩形、椭圆或文字完成一次标注后，自动切回画笔；再次进入绘图模式时也从画笔开始。用修饰键临时切换工具时，仍会恢复到切换前的工具。',
     reverseArrowDirection: '反转箭头方向',
     reverseArrowDirectionDesc:
       '按下的位置就是箭头尖，拖动时拉出箭尾，适合先对准目标再摆放箭尾。关闭时按默认方式绘制：按下处是箭尾，松开处是箭头尖。',
@@ -429,7 +429,7 @@ export default {
     dragHint: '拖住图形移动',
     selectHint: 'V 框选 / 自由选择',
     editTextHint: '双击文字',
-    confirmTextHint: 'Ctrl+Enter 或双击右键',
+    confirmTextHint: 'Ctrl+Enter、单击右键或 Esc',
     tips: {
       toggleAnnotation: '显示或隐藏标注层，可在「快捷键」中修改。',
       clearAll: '清空当前所有标注，可用撤销恢复。',
@@ -481,7 +481,7 @@ export default {
         '再按 V 在框选和自由选择（套索）之间切换（会记住上次的选择）；Shift 加选；拖角点缩放，拖顶部圆点旋转；多选时框内任意位置都可拖动整组，同样可整体缩放、旋转；Shift 等比或角度吸附，Alt 从中心缩放。',
       selectAll: '选中当前画布上的所有标注。',
       editText: 'T 模式下双击空白处新建。',
-      confirmText: '也可双击右键确认。',
+      confirmText: '单击文本框外、单击右键或按 Esc 均可确认（空内容直接关闭）。',
     },
   },
   about: {

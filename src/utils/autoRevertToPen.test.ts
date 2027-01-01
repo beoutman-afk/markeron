@@ -24,6 +24,7 @@ describe('autoRevertToPen', () => {
     expect(isOneShotShapeTool('arrow')).toBe(true)
     expect(isOneShotShapeTool('rect')).toBe(true)
     expect(isOneShotShapeTool('ellipse')).toBe(true)
+    expect(isOneShotShapeTool('text')).toBe(true)
     expect(isOneShotShapeTool('pen')).toBe(false)
     expect(isOneShotShapeTool('eraser')).toBe(false)
     expect(isOneShotShapeTool('stamp')).toBe(false)
@@ -67,6 +68,13 @@ describe('autoRevertToPen', () => {
         autoRevertToPen: true,
         toolBeforeModifier: null,
         currentTool: 'line',
+      }),
+    ).toBe('pen')
+    expect(
+      toolAfterShapeStroke({
+        autoRevertToPen: true,
+        toolBeforeModifier: null,
+        currentTool: 'text',
       }),
     ).toBe('pen')
   })

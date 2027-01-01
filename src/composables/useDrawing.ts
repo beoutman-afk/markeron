@@ -1157,6 +1157,7 @@ export function useDrawing(
         targets: { action: DrawAction; before: DrawAction['attachedErasers']; after: DrawAction['attachedErasers'] }[]
       }
     | { type: 'removeBatch'; removed: { action: DrawAction; index: number }[] }
+    | { type: 'replace'; before: DrawAction; after: DrawAction; index: number }
     | { type: 'paste'; items: { action: DrawAction; index: number }[] }
     | { type: 'clear'; actions: DrawAction[]; prevUndoStack: UndoEntry[] }
 
@@ -3121,17 +3122,16 @@ export function useDrawing(
     renderFrame()
   }
 
-  function addTextAction(
+  function buildTextAction(
     text: string,
     x: number,
     y: number,
-    width: number,
     fontSize: number,
     color?: string,
     textOutline?: TextOutlineStyle,
     rotation?: number,
     stretchX?: number,
-  ) {
+  ): DrawAction {
     const normalizedOutline = normalizeTextOutline(textOutline)
     const stretch = typeof stretchX === 'number' && Number.isFinite(stretchX) && stretchX > 0 ? stretchX : 1
     const action: DrawAction = {
@@ -3161,6 +3161,21 @@ export function useDrawing(
       if (Math.abs(stretch - 1) >= 1e-6) action.stretchX = stretch
       action.bbox = computeTextBbox(action)
     }
+    return action
+  }
+
+  function addTextAction(
+    text: string,
+    x: number,
+    y: number,
+    _width: number,
+    fontSize: number,
+    color?: string,
+    textOutline?: TextOutlineStyle,
+    rotation?: number,
+    stretchX?: number,
+  ) {
+    const action = buildTextAction(text, x, y, fontSize, color, textOutline, rotation, stretchX)
 
     redoStack.length = 0
     const cacheRebuilt = ensureCache()
@@ -3170,6 +3185,32 @@ export function useDrawing(
     undoStack.push({ type: 'add', action })
     appendActionToHitGrid(action)
     markHistoryAppendDirty(action, cacheRebuilt)
+    previewDirty = true
+    markHistoryStacksChanged()
+    flushRender()
+  }
+
+  /** Replace a previously suspended text action at its original z-index as a single undo step. */
+  function replaceSuspendedTextAction(
+    original: DrawAction,
+    originalIndex: number,
+    text: string,
+    x: number,
+    y: number,
+    fontSize: number,
+    color?: string,
+    textOutline?: TextOutlineStyle,
+    rotation?: number,
+    stretchX?: number,
+  ) {
+    const action = buildTextAction(text, x, y, fontSize, color, textOutline, rotation, stretchX)
+    const target = Math.min(Math.max(0, originalIndex), history.length)
+    history.splice(target, 0, action)
+    historyIndexDirty = true
+    hitGridDirty = true
+    redoStack.length = 0
+    undoStack.push({ type: 'replace', before: original, after: action, index: target })
+    invalidateCache()
     previewDirty = true
     markHistoryStacksChanged()
     flushRender()
@@ -4511,6 +4552,9 @@ export function useDrawing(
       case 'removeBatch':
         actions = entry.removed.map((item) => item.action)
         break
+      case 'replace':
+        actions = [direction === 'undo' ? entry.before : entry.after]
+        break
       default:
         return
     }
@@ -4565,6 +4609,12 @@ export function useDrawing(
       const target = Math.min(entry.index, history.length)
       history.splice(target, 0, entry.action)
       // Reinserted mid-stack: rebuild so hit order follows z-order again (see removeBatch).
+      hitGridDirty = true
+    } else if (entry.type === 'replace') {
+      const cur = history.indexOf(entry.after)
+      if (cur !== -1) history.splice(cur, 1, entry.before)
+      else history.splice(Math.min(entry.index, history.length), 0, entry.before)
+      pruneSelection([entry.after])
       hitGridDirty = true
     } else if (entry.type === 'drag') {
       restoreDragSnapshot(entry.action, entry.from)
@@ -4671,6 +4721,12 @@ export function useDrawing(
         deleteActionFromHitGrid(entry.action)
         pruneSelection([entry.action])
       }
+    } else if (entry.type === 'replace') {
+      const cur = history.indexOf(entry.before)
+      if (cur !== -1) history.splice(cur, 1, entry.after)
+      else history.splice(Math.min(entry.index, history.length), 0, entry.after)
+      pruneSelection([entry.before])
+      hitGridDirty = true
     } else if (entry.type === 'drag') {
       restoreDragSnapshot(entry.action, entry.to)
       const cur = history.indexOf(entry.action)
@@ -5156,6 +5212,38 @@ export function useDrawing(
     }
   }
 
+  /** Hide an action temporarily (e.g. while inline-editing text) without touching undo/redo history. */
+  function suspendAction(index: number): { action: DrawAction; index: number } | null {
+    if (index < 0 || index >= history.length) return null
+    const action = history[index]
+    history.splice(index, 1)
+    historyIndexDirty = true
+    deleteActionFromHitGrid(action)
+    pruneSelection([action])
+    invalidateCache()
+    previewDirty = true
+    flushRender()
+    return { action, index }
+  }
+
+  /** Put a suspended action back at its original z-index without touching undo/redo history. */
+  function restoreSuspendedAction(action: DrawAction, index: number) {
+    const target = Math.min(Math.max(0, index), history.length)
+    history.splice(target, 0, action)
+    historyIndexDirty = true
+    hitGridDirty = true
+    invalidateCache()
+    previewDirty = true
+    flushRender()
+  }
+
+  /** Finalize removal of a suspended action (e.g. edited text cleared to empty) as one undo step. */
+  function commitSuspendedRemoval(action: DrawAction, index: number) {
+    undoStack.push({ type: 'remove', action, index })
+    redoStack.length = 0
+    markHistoryStacksChanged()
+  }
+
   function destroy() {
     resetLineLockState()
     if (nudgeResampleTimer != null) {
@@ -5284,6 +5372,10 @@ export function useDrawing(
     setLassoHits,
     findActionsInLasso,
     addTextAction,
+    replaceSuspendedTextAction,
+    suspendAction,
+    restoreSuspendedAction,
+    commitSuspendedRemoval,
     addStampAction,
     undo,
     redo,

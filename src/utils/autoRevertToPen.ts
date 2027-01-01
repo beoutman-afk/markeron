@@ -4,7 +4,7 @@ import type { Tool } from '../composables/drawingTypes'
 export const DEFAULT_AUTO_REVERT_TO_PEN = false
 
 /** Tools that typically draw once then return to freehand. */
-const ONE_SHOT_SHAPE_TOOLS = new Set<Tool>(['arrow', 'rect', 'ellipse', 'line'])
+const ONE_SHOT_SHAPE_TOOLS = new Set<Tool>(['arrow', 'rect', 'ellipse', 'line', 'text'])
 
 export function resolveAutoRevertToPen(general?: { autoRevertToPen?: boolean }): boolean {
   return general?.autoRevertToPen ?? DEFAULT_AUTO_REVERT_TO_PEN
